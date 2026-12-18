@@ -48,6 +48,25 @@ def _enroll_morning_staff_in_cycles(db: Session, staff_id: int) -> None:
         )
 
 
+def _deactivate_staff_couples(db: Session, staff_id: int) -> None:
+    couples = db.scalars(
+        select(dbm.NoonCouple).where(
+            dbm.NoonCouple.is_active.is_(True),
+            (dbm.NoonCouple.member_a_id == staff_id)
+            | (dbm.NoonCouple.member_b_id == staff_id),
+        )
+    ).all()
+    for couple in couples:
+        couple.is_active = False
+        couple_entries = db.scalars(
+            select(dbm.CycleQueueEntry).where(
+                dbm.CycleQueueEntry.noon_couple_id == couple.id
+            )
+        ).all()
+        for entry in couple_entries:
+            entry.is_active = False
+
+
 @router.get("", response_model=list[dto.StaffRead])
 def list_staff(
     active_only: bool = Query(default=True),
@@ -108,14 +127,19 @@ def update_staff(
             ).all()
             for entry in entries:
                 entry.is_active = False
+            _deactivate_staff_couples(db, member.id)
 
     if payload.is_active is not None:
         member.is_active = payload.is_active
+        if not payload.is_active and member.left_at is None:
+            member.left_at = date.today()
         entries = db.scalars(
             select(dbm.CycleQueueEntry).where(dbm.CycleQueueEntry.staff_id == member.id)
         ).all()
         for entry in entries:
             entry.is_active = payload.is_active and member.role == dbm.StaffRole.MORNING
+        if not payload.is_active:
+            _deactivate_staff_couples(db, member.id)
 
     db.commit()
     db.refresh(member)

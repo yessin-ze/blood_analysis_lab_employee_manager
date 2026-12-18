@@ -379,12 +379,16 @@ class SchedulerService:
             1 for _, role in prev_night_rows if role == dbm.StaffRole.MORNING
         )
 
-        # Carry-over ACTIVE / INTERRUPTED night turn blocks
+        # Carry-over ACTIVE / INTERRUPTED night turn blocks (active staff only, prior to start_date)
         turn_rows = self.db.scalars(
-            select(dbm.NightTurnBlock).where(
+            select(dbm.NightTurnBlock)
+            .join(dbm.Staff, dbm.NightTurnBlock.staff_id == dbm.Staff.id)
+            .where(
+                dbm.Staff.is_active.is_(True),
+                dbm.NightTurnBlock.start_date < start_date,
                 dbm.NightTurnBlock.status.in_(
                     [dbm.TurnStatus.ACTIVE, dbm.TurnStatus.INTERRUPTED]
-                )
+                ),
             )
         ).all()
         existing_turns = tuple(
@@ -543,12 +547,13 @@ class SchedulerService:
         planned_turns: list[ss.PlannedNightTurn] = []
         turn_idx_lookup: dict[tuple[int, date], int] = {}
         target_default = solver_input.config.night_turn_target_nights
+        max_nights = solver_input.config.night_turn_max_nights
 
         for sid, worked_dates in night_dates_by_staff.items():
             worked_dates.sort()
             carry = existing_by_staff.get(sid)
 
-            # Split into contiguous turns (gap > 3 days or completed target starts a new turn)
+            # Split into contiguous turns (gap > 3 days or reached max_nights starts a new turn)
             segments: list[list[date]] = []
             cur_seg: list[date] = []
             for d in worked_dates:
@@ -556,8 +561,11 @@ class SchedulerService:
                     cur_seg = [d]
                     continue
                 prior_nights = carry.completed_nights if (carry and len(segments) == 0) else 0
-                target_nights = carry.target_nights if (carry and len(segments) == 0) else target_default
-                if (d - cur_seg[-1]).days > 3 or (prior_nights + len(cur_seg)) >= target_nights:
+                seg_max = max(
+                    max_nights,
+                    carry.target_nights if (carry and len(segments) == 0) else target_default,
+                )
+                if (d - cur_seg[-1]).days > 3 or (prior_nights + len(cur_seg)) >= seg_max:
                     segments.append(cur_seg)
                     cur_seg = [d]
                 else:
@@ -649,7 +657,7 @@ class SchedulerService:
                     origin=ss.AssignmentOrigin(a.origin.value),
                     night_turn_index=(
                         turn_idx_lookup.get((a.staff_id, a.shift_date))
-                        if st_enum == dbm.ShiftType.NIGHT
+                        if st_enum == ss.ShiftType.NIGHT
                         else None
                     ),
                 )
