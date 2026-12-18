@@ -399,6 +399,8 @@ class SchedulerService:
             for t in turn_rows
         )
 
+        rolling_history = self._load_rolling_history(start_date, noon_couples)
+
         return ss.SolverInput(
             start_date=start_date,
             end_date=end_date,
@@ -416,7 +418,76 @@ class SchedulerService:
             existing_night_turns=existing_turns,
             locked_assignments=locked_assignments,
             previous_published_assignments=previous_published_assignments,
+            **rolling_history,
         )
+
+    def _load_rolling_history(
+        self,
+        start_date: date,
+        noon_couples: tuple[ss.NoonCouple, ...] | list[ss.NoonCouple],
+        lookback_days: int = 45,
+    ) -> dict[str, dict]:
+        window_start = start_date - timedelta(days=lookback_days)
+        window_end = start_date - timedelta(days=1)
+
+        rows = self.db.scalars(
+            select(dbm.ShiftAssignment)
+            .join(dbm.ScheduleRun, dbm.ShiftAssignment.schedule_run_id == dbm.ScheduleRun.id)
+            .where(
+                dbm.ScheduleRun.status == dbm.ScheduleRunStatus.PUBLISHED,
+                dbm.ShiftAssignment.shift_date >= window_start,
+                dbm.ShiftAssignment.shift_date <= window_end,
+            )
+        ).all()
+
+        member_to_couple = {
+            mid: c.id for c in noon_couples if c.is_active for mid in c.member_ids
+        }
+
+        last_night_date: dict[int, date] = {}
+        last_noon_date: dict[int, date] = {}
+        last_sunday_date: dict[int, date] = {}
+
+        night_counts: dict[int, int] = defaultdict(int)
+        noon_weeks_seen: dict[int, set[tuple[int, int]]] = defaultdict(set)
+        sun_m_counts: dict[int, int] = defaultdict(int)
+        sun_n_counts: dict[int, int] = defaultdict(int)
+
+        for a in rows:
+            sid = a.staff_id
+            dt = a.shift_date
+            st = a.shift_type
+
+            if st == dbm.ShiftType.NIGHT:
+                night_counts[sid] += 1
+                if sid not in last_night_date or dt > last_night_date[sid]:
+                    last_night_date[sid] = dt
+
+            if dt.weekday() == 6:  # Sunday
+                if st == dbm.ShiftType.MORNING:
+                    sun_m_counts[sid] += 1
+                elif st == dbm.ShiftType.NOON:
+                    sun_n_counts[sid] += 1
+                if st in (dbm.ShiftType.MORNING, dbm.ShiftType.NOON):
+                    if sid not in last_sunday_date or dt > last_sunday_date[sid]:
+                        last_sunday_date[sid] = dt
+            elif st == dbm.ShiftType.NOON:
+                cid = member_to_couple.get(sid)
+                if cid is not None:
+                    iso = dt.isocalendar()
+                    noon_weeks_seen[cid].add((iso.year, iso.week))
+                    if cid not in last_noon_date or dt > last_noon_date[cid]:
+                        last_noon_date[cid] = dt
+
+        return {
+            "history_last_night_date": last_night_date,
+            "history_last_noon_date": last_noon_date,
+            "history_last_sunday_date": last_sunday_date,
+            "history_night_shifts_count": dict(night_counts),
+            "history_noon_weeks_count": {cid: len(wks) for cid, wks in noon_weeks_seen.items()},
+            "history_sunday_morning_count": dict(sun_m_counts),
+            "history_sunday_noon_count": dict(sun_n_counts),
+        }
 
     def _load_lab_config(self) -> ss.LabConfig:
         row = self.db.get(dbm.LabSettings, 1)

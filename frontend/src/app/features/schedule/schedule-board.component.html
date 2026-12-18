@@ -1,0 +1,304 @@
+<section class="board-shell">
+  <!-- Top Control Bar -->
+  <header class="toolbar">
+    <div class="toolbar-group">
+      <label class="field">
+        <span>Schedule Run</span>
+        <select [value]="activeRun()?.id ?? ''" (change)="onRunSelectChange($event)">
+          @if (runs().length === 0) {
+            <option value="">No runs yet</option>
+          }
+          @for (r of runs(); track r.id) {
+            <option [value]="r.id">
+              #{{ r.id }} · {{ r.start_date }} to {{ r.end_date }} ({{ r.status }})
+            </option>
+          }
+        </select>
+      </label>
+
+      <label class="field">
+        <span>Start</span>
+        <input type="date" [ngModel]="startDate()" (ngModelChange)="startDate.set($event)" />
+      </label>
+
+      <label class="field">
+        <span>End</span>
+        <input type="date" [ngModel]="endDate()" (ngModelChange)="endDate.set($event)" />
+      </label>
+
+      <button class="btn btn-primary" [disabled]="isBusy()" (click)="onGenerateDraft()">
+        {{ isBusy() ? 'Solving...' : 'Generate Draft' }}
+      </button>
+    </div>
+
+    @if (activeRun(); as run) {
+      <div class="toolbar-group">
+        <label class="field">
+          <span>Repair From</span>
+          <input
+            type="date"
+            [ngModel]="resolveFromDate()"
+            (ngModelChange)="resolveFromDate.set($event)"
+          />
+        </label>
+
+        <button class="btn btn-secondary" [disabled]="isBusy()" (click)="onResolveRun()">
+          Mid-Month Re-Solve
+        </button>
+
+        <button
+          class="btn btn-publish"
+          [disabled]="isBusy() || run.status !== 'DRAFT'"
+          (click)="onPublishRun()"
+        >
+          Publish Run
+        </button>
+      </div>
+    }
+  </header>
+
+  <!-- Feedback Banners -->
+  @if (errorMessage(); as err) {
+    <div class="banner banner-error">{{ err }}</div>
+  }
+  @if (successMessage(); as ok) {
+    <div class="banner banner-success">{{ ok }}</div>
+  }
+
+  <!-- Run Metadata & Staff Highlight Filter -->
+  @if (activeRun(); as run) {
+    <div class="meta-bar">
+      <div class="meta-badges">
+        <span class="status-pill" [class]="'status-' + run.status.toLowerCase()">
+          {{ run.status }}
+        </span>
+        <span class="meta-chip">Solver: {{ run.solver_status ?? 'N/A' }}</span>
+        <span class="meta-chip">Score: {{ run.objective_score ?? 0 }}</span>
+        <span class="meta-chip">
+          Relaxed Rules: {{ run.relaxed_rules_json.length }}
+        </span>
+      </div>
+
+      <label class="field inline-field">
+        <span>Highlight Staff</span>
+        <select (change)="onHighlightStaffChange($event)">
+          <option value="">All staff</option>
+          @for (member of staff(); track member.id) {
+            <option [value]="member.id">
+              {{ member.full_name }} ({{ member.role }})
+            </option>
+          }
+        </select>
+      </label>
+    </div>
+
+    <!-- Tier 0-4 Relaxed Rules Inspector -->
+    @if (run.relaxed_rules_json.length > 0) {
+      <div class="violations-panel">
+        <h3>Solver Rule Alerts</h3>
+        <div class="violations-list">
+          @for (v of run.relaxed_rules_json; track $index) {
+            <div class="violation-item" [class]="violationClass(v)">
+              <strong>Tier {{ v.tier }} · {{ v.code }}</strong>
+              <span>{{ v.message }}</span>
+              @if (v.shift_date) {
+                <small>{{ v.shift_date }} {{ v.shift_type ?? '' }}</small>
+              }
+            </div>
+          }
+        </div>
+      </div>
+    }
+
+    <!-- Main Calendar Shift Matrix -->
+    <div class="matrix-wrapper">
+      <table class="schedule-matrix">
+        <thead>
+          <tr>
+            <th class="sticky-col">Shift</th>
+            @for (col of dateColumns(); track col.isoDate) {
+              <th
+                [class.col-sunday]="col.dayType === 'SUNDAY'"
+                [class.col-holiday]="
+                  col.dayType === 'NORMAL_HOLIDAY' || col.dayType === 'SPECIAL_HOLIDAY'
+                "
+              >
+                <div class="day-head">
+                  <span class="weekday">{{ col.weekdayShort }}</span>
+                  <span class="day-num">{{ col.dayNumber }} {{ col.monthShort }}</span>
+                  @if (col.dayType !== 'WEEKDAY') {
+                    <span class="day-tag">
+                      {{ col.holidayNote || col.dayType.replace('_', ' ') }}
+                    </span>
+                  }
+                </div>
+              </th>
+            }
+          </tr>
+        </thead>
+
+        <tbody>
+          @for (shiftType of shiftRows; track shiftType) {
+            <tr>
+              <th class="sticky-col shift-label" [class]="'shift-' + shiftType.toLowerCase()">
+                {{ shiftType }}
+              </th>
+
+              @for (col of dateColumns(); track col.isoDate) {
+                <td
+                  [class.col-sunday]="col.dayType === 'SUNDAY'"
+                  [class.col-holiday]="
+                    col.dayType === 'NORMAL_HOLIDAY' || col.dayType === 'SPECIAL_HOLIDAY'
+                  "
+                >
+                  <div class="cell-stack">
+                    @for (a of getCellAssignments(col.isoDate, shiftType); track a.id) {
+                      <button
+                        type="button"
+                        class="shift-chip"
+                        [class.role-night]="staffRole(a.staff_id) === 'NIGHT'"
+                        [class.role-morning]="staffRole(a.staff_id) === 'MORNING'"
+                        [class.chip-selected]="
+                          selectedAssignment()?.id === a.id || pairedAssignment()?.id === a.id
+                        "
+                        [class.chip-dimmed]="
+                          highlightedStaffId() !== null && highlightedStaffId() !== a.staff_id
+                        "
+                        (click)="onSelectAssignment(a)"
+                      >
+                        <span class="chip-name">{{ staffName(a.staff_id) }}</span>
+                        <span class="chip-tags">
+                          @if (a.is_locked) {
+                            <span class="mini-tag tag-lock">LOCK</span>
+                          }
+                          @if (a.origin === 'SUBSTITUTION') {
+                            <span class="mini-tag tag-swap">SUB</span>
+                          } @else if (a.origin === 'PERMUTATION') {
+                            <span class="mini-tag tag-swap">PERM</span>
+                          }
+                          @if (a.night_turn_block_id) {
+                            <span class="mini-tag tag-turn">T{{ a.night_turn_block_id }}</span>
+                          }
+                        </span>
+                      </button>
+                    }
+                  </div>
+                </td>
+              }
+            </tr>
+          }
+            <!-- Post-Night Recovery Rest Row -->
+            <tr class="rest-row">
+                <th class="sticky-col">POST-NIGHT REST</th>
+                @for (col of dateColumns(); track col.isoDate) {
+                <td>
+                    <div class="cell-stack">
+                    @for (sid of postNightRestByDate().get(col.isoDate) ?? []; track sid) {
+                        <span class="rest-pill">{{ staffName(sid) }} · Sleep Rest</span>
+                    }
+                    </div>
+                </td>
+                }
+            </tr>
+          <!-- Approved Absences Row -->
+          <tr class="absence-row">
+            <th class="sticky-col">ABSENT</th>
+            @for (col of dateColumns(); track col.isoDate) {
+              <td>
+                <div class="cell-stack">
+                  @for (ab of absencesByDate().get(col.isoDate) ?? []; track ab.id) {
+                    <span class="absence-pill">
+                      {{ staffName(ab.staff_id) }} · {{ ab.absence_type }}
+                    </span>
+                  }
+                </div>
+              </td>
+            }
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  } @else if (!isLoading()) {
+    <div class="empty-state">
+      <h2>No Schedule Runs Yet</h2>
+      <p>
+        Ensure staff and Noon couples are seeded in PostgreSQL, pick a date range above, and click
+        <strong>Generate Draft</strong> to run the CP-SAT solver.
+      </p>
+    </div>
+  }
+
+  <!-- Interactive Swap Drawer -->
+  @if (selectedAssignment(); as selected) {
+    <aside class="swap-drawer">
+      <div class="drawer-header">
+        <div>
+          <h3>Swap Shift</h3>
+          <p>
+            {{ staffName(selected.staff_id) }} · {{ selected.shift_date }} ({{ selected.shift_type }})
+          </p>
+        </div>
+        <button class="btn-close" (click)="closeSwapDrawer()">Close</button>
+      </div>
+
+      <div class="mode-tabs">
+        <button
+          type="button"
+          [class.active]="swapMode() === 'SUBSTITUTION'"
+          (click)="setSwapMode('SUBSTITUTION')"
+        >
+          Substitution (1-Way)
+        </button>
+        <button
+          type="button"
+          [class.active]="swapMode() === 'PERMUTATION'"
+          (click)="setSwapMode('PERMUTATION')"
+        >
+          Permutation (1-for-1)
+        </button>
+      </div>
+
+      @if (swapMode() === 'SUBSTITUTION') {
+        <label class="field">
+          <span>Substitute Staff Member</span>
+          <select
+            [ngModel]="substituteStaffId()"
+            (ngModelChange)="substituteStaffId.set($event ? +$event : null)"
+          >
+            <option [ngValue]="null">-- Select colleague --</option>
+            @for (s of eligibleSubstitutes(); track s.id) {
+              <option [ngValue]="s.id">{{ s.full_name }} ({{ s.role }})</option>
+            }
+          </select>
+        </label>
+      } @else {
+        <div class="perm-box">
+          @if (pairedAssignment(); as paired) {
+            <strong>Paired Shift:</strong>
+            <span>
+              {{ staffName(paired.staff_id) }} · {{ paired.shift_date }} ({{ paired.shift_type }})
+            </span>
+          } @else {
+            <span>Click a second shift chip on the calendar grid to pair for exchange.</span>
+          }
+        </div>
+      }
+
+      <label class="field">
+        <span>Reason (optional)</span>
+        <input
+          type="text"
+          placeholder="e.g., Family appointment coverage"
+          [ngModel]="swapReason()"
+          (ngModelChange)="swapReason.set($event)"
+        />
+      </label>
+
+      <div class="drawer-actions">
+        <button class="btn btn-primary" [disabled]="isBusy()" (click)="submitSwap()">
+          Confirm {{ swapMode() === 'SUBSTITUTION' ? 'Substitution' : 'Permutation' }}
+        </button>
+      </div>
+    </aside>
+  }
+</section>

@@ -190,6 +190,17 @@ class SolverInput:
     history_morning_night_count_prev_day: int = 0
     existing_night_turns: tuple[ExistingNightTurn, ...] = ()
 
+    # Exact recency dates from published schedules before start_date (for boundary cooldowns)
+    history_last_night_date: dict[int, date] = field(default_factory=dict)
+    history_last_noon_date: dict[int, date] = field(default_factory=dict)
+    history_last_sunday_date: dict[int, date] = field(default_factory=dict)
+
+    # Rolling workload totals from published schedules (e.g. last 30-60 days)
+    history_night_shifts_count: dict[int, int] = field(default_factory=dict)
+    history_noon_weeks_count: dict[int, int] = field(default_factory=dict)
+    history_sunday_morning_count: dict[int, int] = field(default_factory=dict)
+    history_sunday_noon_count: dict[int, int] = field(default_factory=dict)
+
     # Mid-month re-solve constraints
     locked_assignments: tuple[LockedAssignment, ...] = ()
     previous_published_assignments: tuple[PreviousAssignment, ...] = ()
