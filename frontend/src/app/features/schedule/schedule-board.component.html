@@ -31,8 +31,44 @@
       </button>
     </div>
 
-    @if (activeRun(); as run) {
-      <div class="toolbar-group">
+    <div class="toolbar-group">
+      <button
+        type="button"
+        class="btn btn-secondary"
+        [class.btn-active]="activePanel() === 'STAFF'"
+        (click)="openPanel('STAFF')"
+      >
+        Personnel ({{ staff().length }})
+      </button>
+
+      <button
+        type="button"
+        class="btn btn-secondary"
+        [class.btn-active]="activePanel() === 'VACATION'"
+        (click)="openPanel('VACATION')"
+      >
+        Vacations ({{ activeRunAbsencesCount() }})
+      </button>
+
+      <button
+        type="button"
+        class="btn btn-secondary"
+        [class.btn-active]="activePanel() === 'COMPENSATION'"
+        (click)="openPanel('COMPENSATION')"
+      >
+        RH &amp; Pay ({{ formatUnits(totalOpenRhBalance()) }} RH)
+      </button>
+
+      <button
+        type="button"
+        class="btn btn-secondary"
+        [class.btn-active]="activePanel() === 'CALENDAR'"
+        (click)="openPanel('CALENDAR')"
+      >
+        Holidays ({{ activeRunHolidayCount() }})
+      </button>
+
+      @if (activeRun(); as run) {
         <label class="field">
           <span>Repair From</span>
           <input
@@ -53,9 +89,24 @@
         >
           Publish Run
         </button>
-      </div>
-    }
+      }
+    </div>
   </header>
+
+  <!-- Pending Repair Banner -->
+  @if (pendingRepairDate(); as repairDate) {
+    <div class="banner banner-repair">
+      <span>
+        <strong>Update needed:</strong> {{ pendingRepairReason() }}
+      </span>
+      <div class="repair-actions">
+        <button class="btn btn-primary btn-sm" [disabled]="isBusy()" (click)="onApplyPendingRepair()">
+          Update Table from {{ repairDate }}
+        </button>
+        <button class="btn btn-secondary btn-sm" (click)="clearPendingRepair()">Dismiss</button>
+      </div>
+    </div>
+  }
 
   <!-- Feedback Banners -->
   @if (errorMessage(); as err) {
@@ -81,7 +132,7 @@
 
       <label class="field inline-field">
         <span>Highlight Staff</span>
-        <select (change)="onHighlightStaffChange($event)">
+        <select [value]="highlightedStaffId() ?? ''" (change)="onHighlightStaffChange($event)">
           <option value="">All staff</option>
           @for (member of staff(); track member.id) {
             <option [value]="member.id">
@@ -187,19 +238,21 @@
               }
             </tr>
           }
-            <!-- Post-Night Recovery Rest Row -->
-            <tr class="rest-row">
-                <th class="sticky-col">POST-NIGHT REST</th>
-                @for (col of dateColumns(); track col.isoDate) {
-                <td>
-                    <div class="cell-stack">
-                    @for (sid of postNightRestByDate().get(col.isoDate) ?? []; track sid) {
-                        <span class="rest-pill">{{ staffName(sid) }} · Sleep Rest</span>
-                    }
-                    </div>
-                </td>
-                }
-            </tr>
+
+          <!-- Post-Night Recovery Rest Row -->
+          <tr class="rest-row">
+            <th class="sticky-col">POST-NIGHT REST</th>
+            @for (col of dateColumns(); track col.isoDate) {
+              <td>
+                <div class="cell-stack">
+                  @for (sid of postNightRestByDate().get(col.isoDate) ?? []; track sid) {
+                    <span class="rest-pill">{{ staffName(sid) }} · Sleep Rest</span>
+                  }
+                </div>
+              </td>
+            }
+          </tr>
+
           <!-- Approved Absences Row -->
           <tr class="absence-row">
             <th class="sticky-col">ABSENT</th>
@@ -218,6 +271,114 @@
         </tbody>
       </table>
     </div>
+
+    <!-- Fairness & Shift-Count Summary Footer -->
+    <section class="fairness-card">
+      <div class="fairness-header">
+        <div class="fairness-title-group">
+          <h3>Fairness &amp; Shift Summary</h3>
+          <span class="meta-chip">
+            Morning Night Spread: <strong>{{ morningFairnessSpread().night }}</strong>
+          </span>
+          <span class="meta-chip">
+            Noon Spread: <strong>{{ morningFairnessSpread().noon }}</strong>
+          </span>
+          <span class="meta-chip">
+            Sunday Spread: <strong>{{ morningFairnessSpread().sunday }}</strong>
+          </span>
+        </div>
+
+        <button
+          type="button"
+          class="btn btn-secondary btn-sm"
+          (click)="toggleFairnessSummary()"
+        >
+          {{ showFairnessSummary() ? 'Hide Summary' : 'Show Summary' }}
+        </button>
+      </div>
+
+      @if (showFairnessSummary()) {
+        <div class="fairness-table-wrap">
+          <table class="fairness-table">
+            <thead>
+              <tr>
+                <th>Employee</th>
+                <th>Role</th>
+                <th class="num">Morning</th>
+                <th class="num">Noon (AM)</th>
+                <th class="num">Night</th>
+                <th class="num">Sun AM</th>
+                <th class="num">Sun Noon</th>
+                <th class="num">Holiday</th>
+                <th class="num">RH Earned</th>
+                <th class="num">Absent</th>
+                <th class="num">Total</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              @for (row of fairnessRows(); track row.staffId) {
+                <tr
+                  class="fairness-row"
+                  [class.fairness-row-selected]="highlightedStaffId() === row.staffId"
+                  [class.fairness-row-night]="row.role === 'NIGHT'"
+                  (click)="toggleHighlightStaff(row.staffId)"
+                  title="Click to highlight this employee in the schedule matrix"
+                >
+                  <td>
+                    <strong>{{ row.fullName }}</strong>
+                    @if (!row.isActive) {
+                      <span class="inactive-tag">INACTIVE</span>
+                    }
+                  </td>
+                  <td>
+                    <span
+                      class="rel-tag"
+                      [class.role-badge-morning]="row.role === 'MORNING'"
+                      [class.role-badge-night]="row.role === 'NIGHT'"
+                    >
+                      {{ row.role }}
+                    </span>
+                  </td>
+                  <td class="num">{{ row.weekdayMorning }}</td>
+                  <td class="num">{{ row.weekdayNoon }}</td>
+                  <td class="num" [class.num-strong]="row.night > 0">{{ row.night }}</td>
+                  <td class="num">{{ row.sundayMorning }}</td>
+                  <td class="num">{{ row.sundayNoon }}</td>
+                  <td class="num">{{ row.holiday }}</td>
+                  <td class="num">
+                    @if (row.rhEarned > 0) {
+                      <span class="rh-pill">+{{ row.rhEarned }}</span>
+                    } @else {
+                      0
+                    }
+                  </td>
+                  <td class="num" [class.num-absent]="row.absentDays > 0">
+                    {{ row.absentDays }}
+                  </td>
+                  <td class="num num-strong">{{ row.totalShifts }}</td>
+                </tr>
+              }
+            </tbody>
+
+            <tfoot>
+              <tr>
+                <td colspan="2"><strong>Run Totals</strong></td>
+                <td class="num"><strong>{{ fairnessTotals().weekdayMorning }}</strong></td>
+                <td class="num"><strong>{{ fairnessTotals().weekdayNoon }}</strong></td>
+                <td class="num"><strong>{{ fairnessTotals().night }}</strong></td>
+                <td class="num"><strong>{{ fairnessTotals().sundayMorning }}</strong></td>
+                <td class="num"><strong>{{ fairnessTotals().sundayNoon }}</strong></td>
+                <td class="num"><strong>{{ fairnessTotals().holiday }}</strong></td>
+                <td class="num"><strong>{{ fairnessTotals().rhEarned }}</strong></td>
+                <td class="num"><strong>{{ fairnessTotals().absentDays }}</strong></td>
+                <td class="num"><strong>{{ fairnessTotals().totalShifts }}</strong></td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      }
+    </section>
   } @else if (!isLoading()) {
     <div class="empty-state">
       <h2>No Schedule Runs Yet</h2>
@@ -226,6 +387,769 @@
         <strong>Generate Draft</strong> to run the CP-SAT solver.
       </p>
     </div>
+  }
+
+  <!-- Slide-Over Backdrop -->
+  @if (activePanel() !== 'NONE') {
+    <div class="panel-backdrop" (click)="closePanel()"></div>
+  }
+
+  <!-- Personnel & Noon Couples Slide-Over Panel -->
+  @if (activePanel() === 'STAFF') {
+    <aside class="side-panel">
+      <div class="drawer-header">
+        <div>
+          <h3>Manage Personnel &amp; Noon Couples</h3>
+          <p>{{ morningStaff().length }} Morning · {{ nightStaff().length }} Night · {{ noonCouples().length }} Couples</p>
+        </div>
+        <button type="button" class="btn-close" (click)="closePanel()">Close</button>
+      </div>
+
+      <div class="panel-body">
+        <!-- Add Employee -->
+        <div class="panel-section">
+          <h4>Add Personnel</h4>
+          <div class="panel-grid">
+            <label class="field">
+              <span>Full Name</span>
+              <input
+                type="text"
+                placeholder="e.g., Amira"
+                [ngModel]="newStaffName()"
+                (ngModelChange)="newStaffName.set($event)"
+              />
+            </label>
+
+            <label class="field">
+              <span>Role</span>
+              <select
+                [ngModel]="newStaffRole()"
+                (ngModelChange)="newStaffRole.set($event)"
+              >
+                <option value="MORNING">MORNING</option>
+                <option value="NIGHT">NIGHT</option>
+              </select>
+            </label>
+
+            @if (newStaffRole() === 'MORNING' && unpairedMorningStaff().length > 0) {
+              <label class="field span-2">
+                <span>Pair Immediately as Noon Couple (optional)</span>
+                <select
+                  [ngModel]="newStaffPartnerId()"
+                  (ngModelChange)="newStaffPartnerId.set($event)"
+                >
+                  <option [ngValue]="null">-- Leave unpaired --</option>
+                  @for (u of unpairedMorningStaff(); track u.id) {
+                    <option [ngValue]="u.id">{{ u.full_name }}</option>
+                  }
+                </select>
+              </label>
+            }
+          </div>
+          <button type="button" class="btn btn-primary" [disabled]="isBusy()" (click)="onAddStaff()">
+            Add Employee
+          </button>
+        </div>
+
+        <!-- Noon Couples -->
+        <div class="panel-section">
+          <h4>Active Noon Couples ({{ noonCouples().length }})</h4>
+          <div class="panel-list">
+            @for (c of noonCouples(); track c.id) {
+              <div class="panel-item">
+                <div>
+                  <strong>
+                    {{ staffName(c.member_a_id) }}@if (c.member_b_id !== null) { – {{ staffName(c.member_b_id) }} }
+                  </strong>
+                  <small>Couple #{{ c.id }}</small>
+                </div>
+                <button
+                  type="button"
+                  class="btn btn-danger-lite btn-sm"
+                  [disabled]="isBusy()"
+                  (click)="onDeactivateCouple(c)"
+                >
+                  Dissolve
+                </button>
+              </div>
+            } @empty {
+              <p class="panel-muted">No active Noon couples.</p>
+            }
+          </div>
+
+          @if (unpairedMorningStaff().length >= 2) {
+            <div class="sub-box">
+              <div class="panel-grid">
+                <label class="field">
+                  <span>Member A</span>
+                  <select [ngModel]="coupleMemberAId()" (ngModelChange)="coupleMemberAId.set($event)">
+                    <option [ngValue]="null">-- Select --</option>
+                    @for (u of unpairedMorningStaff(); track u.id) {
+                      <option [ngValue]="u.id">{{ u.full_name }}</option>
+                    }
+                  </select>
+                </label>
+                <label class="field">
+                  <span>Member B</span>
+                  <select [ngModel]="coupleMemberBId()" (ngModelChange)="coupleMemberBId.set($event)">
+                    <option [ngValue]="null">-- Select --</option>
+                    @for (u of unpairedMorningStaff(); track u.id) {
+                      @if (u.id !== coupleMemberAId()) {
+                        <option [ngValue]="u.id">{{ u.full_name }}</option>
+                      }
+                    }
+                  </select>
+                </label>
+              </div>
+              <button type="button" class="btn btn-secondary btn-sm" [disabled]="isBusy()" (click)="onCreateCouple()">
+                Pair Selected Staff
+              </button>
+            </div>
+          }
+        </div>
+
+        <!-- Incompatible & Preferred Pairs -->
+        <div class="panel-section">
+          <h4>
+            Incompatible &amp; Preferred Pairs ({{ incompatibleRelations().length + preferredNightRelations().length }})
+          </h4>
+
+          <div class="panel-list">
+            @for (rel of preferredNightRelations(); track rel.id) {
+              <div class="panel-item">
+                <div>
+                  <strong>{{ staffName(rel.staff_a_id) }} + {{ staffName(rel.staff_b_id) }}</strong>
+                  <span class="rel-tag rel-tag-pref">PREFERRED NIGHT</span>
+                </div>
+                <button
+                  type="button"
+                  class="btn btn-danger-lite btn-sm"
+                  [disabled]="isBusy()"
+                  (click)="onDeactivateRelation(rel)"
+                >
+                  Remove
+                </button>
+              </div>
+            }
+
+            @for (rel of incompatibleRelations(); track rel.id) {
+              <div class="panel-item">
+                <div>
+                  <strong>{{ staffName(rel.staff_a_id) }} ≠ {{ staffName(rel.staff_b_id) }}</strong>
+                  <span class="rel-tag rel-tag-incompat">INCOMPATIBLE</span>
+                  <small>
+                    {{ staffRole(rel.staff_a_id) }} / {{ staffRole(rel.staff_b_id) }}
+                  </small>
+                </div>
+                <button
+                  type="button"
+                  class="btn btn-danger-lite btn-sm"
+                  [disabled]="isBusy()"
+                  (click)="onDeactivateRelation(rel)"
+                >
+                  Remove
+                </button>
+              </div>
+            }
+
+            @if (incompatibleRelations().length === 0 && preferredNightRelations().length === 0) {
+              <p class="panel-muted">No incompatible or preferred pair rules configured.</p>
+            }
+          </div>
+
+          <div class="sub-box">
+            <div class="panel-grid">
+              <label class="field span-2">
+                <span>Rule Type</span>
+                <select
+                  [ngModel]="relationType()"
+                  (ngModelChange)="onRelationTypeChange($event)"
+                >
+                  <option value="INCOMPATIBLE">Incompatible Pair (≠ Avoid Pairing)</option>
+                  <option value="PREFERRED_NIGHT_PAIR">Preferred Night Pair (+ Night Staff)</option>
+                </select>
+              </label>
+
+              <label class="field">
+                <span>Staff A</span>
+                <select
+                  [ngModel]="relationStaffAId()"
+                  (ngModelChange)="relationStaffAId.set($event)"
+                >
+                  <option [ngValue]="null">-- Select --</option>
+                  @for (member of relationEligibleStaff(); track member.id) {
+                    <option [ngValue]="member.id">
+                      {{ member.full_name }} ({{ member.role }})
+                    </option>
+                  }
+                </select>
+              </label>
+
+              <label class="field">
+                <span>Staff B</span>
+                <select
+                  [ngModel]="relationStaffBId()"
+                  (ngModelChange)="relationStaffBId.set($event)"
+                >
+                  <option [ngValue]="null">-- Select --</option>
+                  @for (member of relationEligibleStaff(); track member.id) {
+                    @if (member.id !== relationStaffAId()) {
+                      <option [ngValue]="member.id">
+                        {{ member.full_name }} ({{ member.role }})
+                      </option>
+                    }
+                  }
+                </select>
+              </label>
+            </div>
+
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm"
+              [disabled]="isBusy()"
+              (click)="onCreateRelation()"
+            >
+              Add Pair Rule
+            </button>
+          </div>
+        </div>
+
+        <!-- Active Staff List -->
+        <div class="panel-section">
+          <h4>Active Roster ({{ staff().length }})</h4>
+          <div class="panel-list">
+            @for (member of staff(); track member.id) {
+              <div class="panel-item">
+                <div>
+                  <strong>{{ member.full_name }}</strong>
+                  <span class="meta-chip">{{ member.role }}</span>
+                  @if (couplePartnerName(member.id); as partner) {
+                    <small>Noon partner: {{ partner }}</small>
+                  } @else if (member.role === 'MORNING') {
+                    <small>Unpaired</small>
+                  }
+                </div>
+
+                @if (confirmRemoveStaffId() === member.id) {
+                  <div class="repair-actions">
+                    <button type="button" class="btn btn-danger btn-sm" [disabled]="isBusy()" (click)="onRemoveStaff(member)">
+                      Confirm
+                    </button>
+                    <button type="button" class="btn btn-secondary btn-sm" (click)="confirmRemoveStaffId.set(null)">
+                      Cancel
+                    </button>
+                  </div>
+                } @else {
+                  <button type="button" class="btn btn-danger-lite btn-sm" (click)="confirmRemoveStaffId.set(member.id)">
+                    Remove
+                  </button>
+                }
+              </div>
+            }
+          </div>
+        </div>
+      </div>
+    </aside>
+  }
+
+  <!-- Vacations & Absences Slide-Over Panel -->
+  @if (activePanel() === 'VACATION') {
+    <aside class="side-panel">
+      <div class="drawer-header">
+        <div>
+          <h3>Vacations &amp; Absences</h3>
+          <p>Record leave and re-solve affected dates in one click.</p>
+        </div>
+        <button type="button" class="btn-close" (click)="closePanel()">Close</button>
+      </div>
+
+      <div class="panel-body">
+        <div class="panel-section">
+          <h4>Give Vacation / Record Leave</h4>
+          <div class="panel-grid">
+            <label class="field span-2">
+              <span>Employee</span>
+              <select [ngModel]="vacStaffId()" (ngModelChange)="vacStaffId.set($event)">
+                <option [ngValue]="null">-- Select employee --</option>
+                @for (member of staff(); track member.id) {
+                  <option [ngValue]="member.id">{{ member.full_name }} ({{ member.role }})</option>
+                }
+              </select>
+            </label>
+
+            <label class="field">
+              <span>Start Date</span>
+              <input type="date" [ngModel]="vacStartDate()" (ngModelChange)="vacStartDate.set($event)" />
+            </label>
+
+            <label class="field">
+              <span>End Date</span>
+              <input type="date" [ngModel]="vacEndDate()" (ngModelChange)="vacEndDate.set($event)" />
+            </label>
+
+            <label class="field">
+              <span>Type</span>
+              <select [ngModel]="vacType()" (ngModelChange)="vacType.set($event)">
+                @for (t of absenceTypes; track t) {
+                  <option [value]="t">{{ t }}</option>
+                }
+              </select>
+            </label>
+
+            <label class="field">
+              <span>Notes</span>
+              <input
+                type="text"
+                placeholder="Optional note"
+                [ngModel]="vacNotes()"
+                (ngModelChange)="vacNotes.set($event)"
+              />
+            </label>
+          </div>
+
+          <div class="panel-actions">
+            @if (vacOverlapsActiveRun()) {
+              <button type="button" class="btn btn-primary" [disabled]="isBusy()" (click)="onAddVacation(true)">
+                {{ isBusy() ? 'Updating...' : 'Save & Update Table' }}
+              </button>
+            }
+            <button type="button" class="btn btn-secondary" [disabled]="isBusy()" (click)="onAddVacation(false)">
+              Save Leave Only
+            </button>
+          </div>
+        </div>
+
+        <div class="panel-section">
+          <h4>Recorded Absences ({{ absences().length }})</h4>
+          <div class="panel-list">
+            @for (ab of absences(); track ab.id) {
+              <div class="panel-item" [class.panel-item-highlight]="isAbsenceInActiveRun(ab)">
+                <div>
+                  <strong>{{ staffName(ab.staff_id) }}</strong>
+                  <span class="absence-pill">{{ ab.absence_type }}</span>
+                  <small>{{ ab.start_date }} → {{ ab.end_date }}</small>
+                  @if (ab.notes) {
+                    <small>{{ ab.notes }}</small>
+                  }
+                </div>
+                <button
+                  type="button"
+                  class="btn btn-danger-lite btn-sm"
+                  [disabled]="isBusy()"
+                  (click)="onDeleteVacation(ab)"
+                >
+                  Delete
+                </button>
+              </div>
+            } @empty {
+              <p class="panel-muted">No absences recorded.</p>
+            }
+          </div>
+        </div>
+      </div>
+    </aside>
+  }
+
+  <!-- RH & Holiday Pay Compensation Slide-Over Panel -->
+  @if (activePanel() === 'COMPENSATION') {
+    <aside class="side-panel side-panel-wide">
+      <div class="drawer-header">
+        <div>
+          <h3>RH &amp; Holiday Pay Ledger</h3>
+          <p>Balances earned from published schedules · {{ formatUnits(totalOpenRhBalance()) }} open RH day(s)</p>
+        </div>
+        <button type="button" class="btn-close" (click)="closePanel()">Close</button>
+      </div>
+
+      <div class="panel-body">
+        <!-- Date Range Filter & CSV Export -->
+        <div class="panel-section">
+          <h4>Period Filter &amp; Export</h4>
+          <div class="panel-grid">
+            <label class="field">
+              <span>From Date</span>
+              <input
+                type="date"
+                [ngModel]="compStartDate()"
+                (ngModelChange)="compStartDate.set($event)"
+              />
+            </label>
+
+            <label class="field">
+              <span>To Date</span>
+              <input
+                type="date"
+                [ngModel]="compEndDate()"
+                (ngModelChange)="compEndDate.set($event)"
+              />
+            </label>
+          </div>
+
+          <div class="comp-toolbar">
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm"
+              [disabled]="isBusy()"
+              (click)="onFilterCompensation()"
+            >
+              Apply Range
+            </button>
+            @if (activeRun()) {
+              <button
+                type="button"
+                class="btn btn-secondary btn-sm"
+                [disabled]="isBusy()"
+                (click)="onUseActiveRunCompDates()"
+              >
+                Current Run
+              </button>
+            }
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm"
+              [disabled]="isBusy()"
+              (click)="onClearCompDates()"
+            >
+              All Dates
+            </button>
+            <a
+              class="btn btn-primary btn-sm comp-export-link"
+              [href]="compensationCsvUrl()"
+              download="lab_compensation.csv"
+            >
+              Export CSV
+            </a>
+          </div>
+        </div>
+
+        <!-- Per-Staff Cumulative Balances -->
+        <div class="panel-section">
+          <h4>Staff Balances (click a row to filter ledger)</h4>
+          @if (compensationBalances().length > 0) {
+            <table class="comp-table">
+              <thead>
+                <tr>
+                  <th>Employee</th>
+                  <th>RH Open</th>
+                  <th>RH (E / S)</th>
+                  <th>Holiday Pay (E / S)</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (b of compensationBalances(); track b.staff_id) {
+                  <tr
+                    class="comp-row"
+                    [class.comp-row-selected]="compStaffFilterId() === b.staff_id"
+                    (click)="selectCompStaffFilter(b.staff_id)"
+                  >
+                    <td><strong>{{ b.full_name }}</strong></td>
+                    <td>
+                      <span
+                        class="comp-balance-pill"
+                        [class.comp-balance-open]="isPositive(b.rh_days_balance)"
+                      >
+                        {{ formatUnits(b.rh_days_balance) }} d
+                      </span>
+                    </td>
+                    <td>{{ formatUnits(b.rh_days_earned) }} / {{ formatUnits(b.rh_days_settled) }}</td>
+                    <td>{{ formatUnits(b.holiday_pay_earned) }} / {{ formatUnits(b.holiday_pay_settled) }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          } @else {
+            <p class="panel-muted">No published compensation records yet. Publish a schedule run to populate RH and Holiday Pay balances.</p>
+          }
+        </div>
+
+        <!-- Detailed Ledger Entries & Settlement -->
+        <div class="panel-section">
+          <h4>Ledger Entries ({{ filteredCompensationEntries().length }})</h4>
+
+          <div class="comp-filters">
+            <label class="field">
+              <span>Employee</span>
+              <select
+                [ngModel]="compStaffFilterId()"
+                (ngModelChange)="compStaffFilterId.set($event)"
+              >
+                <option [ngValue]="null">All staff</option>
+                @for (member of allStaff(); track member.id) {
+                  <option [ngValue]="member.id">{{ member.full_name }}</option>
+                }
+              </select>
+            </label>
+
+            <label class="field">
+              <span>Status</span>
+              <select
+                [ngModel]="compStatusFilter()"
+                (ngModelChange)="compStatusFilter.set($event)"
+              >
+                <option value="ALL">All</option>
+                <option value="EARNED">Unsettled</option>
+                <option value="SETTLED">Settled</option>
+              </select>
+            </label>
+
+            <label class="field">
+              <span>Type</span>
+              <select
+                [ngModel]="compTypeFilter()"
+                (ngModelChange)="compTypeFilter.set($event)"
+              >
+                <option value="ALL">All</option>
+                <option value="RH_DAY">RH Day</option>
+                <option value="HOLIDAY_PAY">Holiday Pay</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="panel-list">
+            @for (entry of filteredCompensationEntries(); track entry.id) {
+              <div
+                class="panel-item comp-entry"
+                [class.panel-item-highlight]="entry.status === 'EARNED'"
+              >
+                <div class="comp-entry-info">
+                  <strong>{{ staffName(entry.staff_id) }}</strong>
+                  <span
+                    class="rel-tag"
+                    [class.comp-tag-rh]="entry.compensation_type === 'RH_DAY'"
+                    [class.comp-tag-pay]="entry.compensation_type === 'HOLIDAY_PAY'"
+                  >
+                    {{ formatCompType(entry.compensation_type) }} · {{ formatUnits(entry.units) }}
+                  </span>
+                  <span
+                    class="rel-tag"
+                    [class.comp-status-earned]="entry.status === 'EARNED'"
+                    [class.comp-status-settled]="entry.status === 'SETTLED'"
+                  >
+                    {{ entry.status }}
+                  </span>
+                  <small>
+                    Shift: {{ entry.shift_date }}
+                    @if (entry.settled_at) {
+                      · Settled {{ entry.settled_at.slice(0, 10) }}
+                    }
+                  </small>
+                  @if (entry.notes) {
+                    <small>{{ entry.notes }}</small>
+                  }
+                </div>
+
+                @if (entry.status === 'EARNED') {
+                  @if (settlingEntryId() === entry.id) {
+                    <div class="settle-box">
+                      <input
+                        type="text"
+                        placeholder="Settlement note (optional)"
+                        [ngModel]="settleNotes()"
+                        (ngModelChange)="settleNotes.set($event)"
+                      />
+                      <div class="repair-actions">
+                        <button
+                          type="button"
+                          class="btn btn-primary btn-sm"
+                          [disabled]="isBusy()"
+                          (click)="onConfirmSettle(entry)"
+                        >
+                          Confirm
+                        </button>
+                        <button
+                          type="button"
+                          class="btn btn-secondary btn-sm"
+                          (click)="cancelSettleEntry()"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  } @else {
+                    <button
+                      type="button"
+                      class="btn btn-secondary btn-sm"
+                      [disabled]="isBusy()"
+                      (click)="startSettleEntry(entry)"
+                    >
+                      Settle
+                    </button>
+                  }
+                }
+              </div>
+            } @empty {
+              <p class="panel-muted">No compensation entries match the current filters.</p>
+            }
+          </div>
+        </div>
+      </div>
+    </aside>
+  }
+
+  <!-- Holidays & Calendar Day Manager Slide-Over Panel -->
+  @if (activePanel() === 'CALENDAR') {
+    <aside class="side-panel">
+      <div class="drawer-header">
+        <div>
+          <h3>Holidays &amp; Calendar Days</h3>
+          <p>Mark normal or special holidays and optionally re-solve affected dates.</p>
+        </div>
+        <button type="button" class="btn-close" (click)="closePanel()">Close</button>
+      </div>
+
+      <div class="panel-body">
+        <!-- Upsert Calendar Day Form -->
+        <div class="panel-section">
+          <h4>Mark / Override Date</h4>
+          <div class="panel-grid">
+            <label class="field">
+              <span>Date</span>
+              <input
+                type="date"
+                [ngModel]="calDate()"
+                (ngModelChange)="calDate.set($event)"
+              />
+            </label>
+
+            <label class="field">
+              <span>Day Type</span>
+              <select
+                [ngModel]="calDayType()"
+                (ngModelChange)="onCalDayTypeChange($event)"
+              >
+                <option value="NORMAL_HOLIDAY">Normal Holiday</option>
+                <option value="SPECIAL_HOLIDAY">Special Holiday</option>
+                <option value="SUNDAY">Sunday Schedule</option>
+                <option value="WEEKDAY">Normal Weekday</option>
+              </select>
+            </label>
+
+            @if (calDayType() === 'SPECIAL_HOLIDAY') {
+              <label class="field span-2">
+                <span>Special Holiday Type</span>
+                <select
+                  [ngModel]="calSpecialHolidayId()"
+                  (ngModelChange)="calSpecialHolidayId.set($event)"
+                >
+                  <option [ngValue]="null">-- Select special holiday --</option>
+                  @for (sh of specialHolidays(); track sh.id) {
+                    <option [ngValue]="sh.id">{{ sh.name }} ({{ sh.code }})</option>
+                  }
+                </select>
+                @if (specialHolidays().length === 0) {
+                  <small class="panel-muted">
+                    No special holiday types found in the database yet.
+                  </small>
+                }
+              </label>
+            }
+
+            <label class="field span-2">
+              <span>Note / Holiday Name (optional)</span>
+              <input
+                type="text"
+                placeholder="e.g., New Year's Day, Eid al-Fitr"
+                [ngModel]="calNotes()"
+                (ngModelChange)="calNotes.set($event)"
+              />
+            </label>
+          </div>
+
+          <div class="panel-actions">
+            @if (calOverlapsActiveRun()) {
+              <button
+                type="button"
+                class="btn btn-primary"
+                [disabled]="isBusy()"
+                (click)="onSaveCalendarDay(true)"
+              >
+                {{ isBusy() ? 'Updating...' : 'Save & Update Table' }}
+              </button>
+            }
+            <button
+              type="button"
+              class="btn btn-secondary"
+              [disabled]="isBusy()"
+              (click)="onSaveCalendarDay(false)"
+            >
+              Save Override Only
+            </button>
+          </div>
+        </div>
+
+        <!-- Marked Holidays & Overrides List -->
+        <div class="panel-section">
+          <h4>Marked Holidays &amp; Overrides ({{ markedCalendarDays().length }})</h4>
+          <div class="panel-list">
+            @for (d of markedCalendarDays(); track d.calendar_date) {
+              <div
+                class="panel-item"
+                [class.panel-item-highlight]="isDateInActiveRun(d.calendar_date)"
+              >
+                <div>
+                  <strong>{{ d.calendar_date }}</strong>
+                  <span
+                    class="rel-tag"
+                    [class.cal-tag-normal]="d.day_type === 'NORMAL_HOLIDAY'"
+                    [class.cal-tag-special]="d.day_type === 'SPECIAL_HOLIDAY'"
+                    [class.cal-tag-sunday]="d.day_type === 'SUNDAY'"
+                  >
+                    {{ formatDayType(d.day_type) }}
+                  </span>
+                  @if (specialHolidayName(d.special_holiday_id); as shName) {
+                    <small>Queue: {{ shName }}</small>
+                  }
+                  @if (d.notes) {
+                    <small>{{ d.notes }}</small>
+                  }
+                </div>
+
+                <div class="repair-actions">
+                  <button
+                    type="button"
+                    class="btn btn-secondary btn-sm"
+                    [disabled]="isBusy()"
+                    (click)="editCalendarDay(d)"
+                  >
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-danger-lite btn-sm"
+                    [disabled]="isBusy()"
+                    (click)="onResetCalendarDay(d)"
+                  >
+                    Reset
+                  </button>
+                </div>
+              </div>
+            } @empty {
+              <p class="panel-muted">No holiday overrides recorded yet.</p>
+            }
+          </div>
+        </div>
+
+        <!-- Configured Special Holiday Queues (Read-Only) -->
+        <div class="panel-section">
+          <h4>Available Special Holidays ({{ specialHolidays().length }})</h4>
+          <div class="panel-list">
+            @for (sh of specialHolidays(); track sh.id) {
+              <div class="panel-item">
+                <div>
+                  <strong>{{ sh.name }}</strong>
+                  <span class="meta-chip">{{ sh.code }}</span>
+                </div>
+              </div>
+            } @empty {
+              <p class="panel-muted">
+                No special holidays seeded yet. Normal holidays still work using the shared
+                holiday queue.
+              </p>
+            }
+          </div>
+        </div>
+      </div>
+    </aside>
   }
 
   <!-- Interactive Swap Drawer -->

@@ -65,6 +65,10 @@ export class LabApiService {
     return this.http.post<NoonCoupleRead>(`${this.api}/staff/couples`, payload);
   }
 
+  deactivateNoonCouple(coupleId: number): Observable<void> {
+    return this.http.delete<void>(`${this.api}/staff/couples/${coupleId}`);
+  }
+
   listRelations(activeOnly = true): Observable<StaffRelationRead[]> {
     return this.http.get<StaffRelationRead[]>(`${this.api}/staff/relations`, {
       params: new HttpParams().set('active_only', activeOnly),
@@ -73,6 +77,10 @@ export class LabApiService {
 
   createRelation(payload: StaffRelationCreate): Observable<StaffRelationRead> {
     return this.http.post<StaffRelationRead>(`${this.api}/staff/relations`, payload);
+  }
+
+  deactivateRelation(relationId: number): Observable<void> {
+    return this.http.delete<void>(`${this.api}/staff/relations/${relationId}`);
   }
 
   // --- Absences & Calendar ---

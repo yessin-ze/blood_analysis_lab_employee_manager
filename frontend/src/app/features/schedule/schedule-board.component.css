@@ -62,6 +62,11 @@
   cursor: not-allowed;
 }
 
+.btn-sm {
+  padding: 0.32rem 0.6rem;
+  font-size: 0.78rem;
+}
+
 .btn-primary {
   background: #0f766e;
   color: #ffffff;
@@ -72,9 +77,24 @@
   color: #0f172a;
 }
 
+.btn-active {
+  background: #0f766e;
+  color: #ffffff;
+}
+
 .btn-publish {
   background: #1d4ed8;
   color: #ffffff;
+}
+
+.btn-danger {
+  background: #dc2626;
+  color: #ffffff;
+}
+
+.btn-danger-lite {
+  background: #fee2e2;
+  color: #991b1b;
 }
 
 .banner {
@@ -94,6 +114,22 @@
   background: #f0fdf4;
   color: #166534;
   border: 1px solid #bbf7d0;
+}
+
+.banner-repair {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  background: #fffbeb;
+  color: #92400e;
+  border: 1px solid #fde68a;
+}
+
+.repair-actions {
+  display: flex;
+  gap: 0.45rem;
 }
 
 .meta-bar {
@@ -362,6 +398,18 @@
   color: #991b1b;
 }
 
+.rest-row td {
+  background: #f8fafc;
+}
+
+.rest-pill {
+  font-size: 0.7rem;
+  padding: 0.2rem 0.4rem;
+  border-radius: 5px;
+  background: #e2e8f0;
+  color: #334155;
+}
+
 .empty-state {
   padding: 3rem 1.5rem;
   text-align: center;
@@ -371,6 +419,120 @@
   color: #475569;
 }
 
+/* Slide-Over Panels (Personnel & Vacations) */
+.panel-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.3);
+  z-index: 25;
+}
+
+.side-panel {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(420px, 100vw);
+  padding: 1.15rem;
+  background: #ffffff;
+  border-left: 1px solid #cbd5e1;
+  box-shadow: -12px 0 36px rgba(15, 23, 42, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  z-index: 30;
+}
+
+.panel-body {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  padding-right: 0.2rem;
+}
+
+.panel-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.panel-section h4 {
+  margin: 0;
+  font-size: 0.82rem;
+  text-transform: uppercase;
+  color: #475569;
+}
+
+.panel-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem;
+}
+
+.span-2 {
+  grid-column: span 2;
+}
+
+.panel-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.panel-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #f8fafc;
+}
+
+.panel-item-highlight {
+  background: #fff7ed;
+  border-color: #fdba74;
+}
+
+.panel-item > div:first-child {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.84rem;
+}
+
+.panel-item small {
+  width: 100%;
+  font-size: 0.74rem;
+  color: #64748b;
+}
+
+.panel-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.sub-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding: 0.7rem;
+  border: 1px dashed #cbd5e1;
+  border-radius: 8px;
+}
+
+.panel-muted {
+  margin: 0;
+  font-size: 0.8rem;
+  color: #64748b;
+}
+
+/* Floating Swap Drawer */
 .swap-drawer {
   position: fixed;
   right: 1.5rem;
@@ -453,14 +615,268 @@
   display: flex;
   justify-content: flex-end;
 }
-.rest-row td {
+
+.rel-tag {
+  font-size: 0.65rem;
+  font-weight: 700;
+  padding: 0.12rem 0.42rem;
+  border-radius: 5px;
+}
+
+.rel-tag-incompat {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.rel-tag-pref {
+  background: #eef2ff;
+  color: #3730a3;
+}
+
+/* RH & Holiday Pay Compensation Panel */
+.side-panel-wide {
+  width: min(520px, 100vw);
+}
+
+.comp-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  align-items: center;
+}
+
+.comp-export-link {
+  margin-left: auto;
+  text-decoration: none;
+}
+
+.comp-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+}
+
+.comp-table th,
+.comp-table td {
+  padding: 0.45rem 0.5rem;
+  border-bottom: 1px solid #e2e8f0;
+  text-align: left;
+}
+
+.comp-table th {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  color: #64748b;
   background: #f8fafc;
 }
 
-.rest-pill {
-  font-size: 0.7rem;
-  padding: 0.2rem 0.4rem;
-  border-radius: 5px;
+.comp-row {
+  cursor: pointer;
+}
+
+.comp-row:hover {
+  background: #f8fafc;
+}
+
+.comp-row-selected {
+  background: #f0fdfa !important;
+}
+
+.comp-balance-pill {
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  font-weight: 700;
   background: #e2e8f0;
-  color: #334155;
+  color: #475569;
+}
+
+.comp-balance-open {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.comp-filters {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr 1fr;
+  gap: 0.5rem;
+}
+
+.comp-entry {
+  flex-wrap: wrap;
+}
+
+.comp-tag-rh {
+  background: #e0f2fe;
+  color: #075985;
+}
+
+.comp-tag-pay {
+  background: #fae8ff;
+  color: #86198f;
+}
+
+.comp-status-earned {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.comp-status-settled {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.settle-box {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding-top: 0.45rem;
+  border-top: 1px dashed #cbd5e1;
+}
+
+.settle-box input {
+  padding: 0.35rem 0.55rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  font-size: 0.8rem;
+}
+
+/* Holidays & Calendar Day Tags */
+.cal-tag-normal {
+  background: #ffedd5;
+  color: #9a3412;
+}
+
+.cal-tag-special {
+  background: #fce7f3;
+  color: #9d174d;
+}
+
+.cal-tag-sunday {
+  background: #e0f2fe;
+  color: #075985;
+}
+
+/* Fairness & Shift-Count Summary Footer */
+.fairness-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.fairness-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.8rem 1rem;
+  background: #f8fafc;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.fairness-title-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.fairness-title-group h3 {
+  margin: 0;
+  font-size: 0.92rem;
+  color: #0f172a;
+}
+
+.fairness-table-wrap {
+  overflow-x: auto;
+}
+
+.fairness-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+
+.fairness-table th,
+.fairness-table td {
+  padding: 0.48rem 0.65rem;
+  border-bottom: 1px solid #e2e8f0;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.fairness-table thead th {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  color: #64748b;
+  background: #f8fafc;
+}
+
+.fairness-table tfoot td {
+  background: #f8fafc;
+  border-bottom: none;
+  border-top: 2px solid #cbd5e1;
+}
+
+.fairness-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.num-strong {
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.num-absent {
+  font-weight: 700;
+  color: #991b1b;
+}
+
+.fairness-row {
+  cursor: pointer;
+}
+
+.fairness-row:hover {
+  background: #f8fafc;
+}
+
+.fairness-row-night {
+  background: #fafaff;
+}
+
+.fairness-row-selected {
+  background: #f0fdfa !important;
+  outline: 2px solid #0f766e;
+  outline-offset: -2px;
+}
+
+.role-badge-morning {
+  background: #eff6ff;
+  color: #1e3a8a;
+}
+
+.role-badge-night {
+  background: #eef2ff;
+  color: #312e81;
+}
+
+.rh-pill {
+  padding: 0.08rem 0.4rem;
+  border-radius: 999px;
+  font-weight: 700;
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.inactive-tag {
+  margin-left: 0.35rem;
+  font-size: 0.64rem;
+  font-weight: 700;
+  padding: 0.06rem 0.32rem;
+  border-radius: 4px;
+  background: #e2e8f0;
+  color: #475569;
 }
