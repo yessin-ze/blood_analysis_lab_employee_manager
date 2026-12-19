@@ -1,3 +1,4 @@
+from app.models import auth, domain  # noqa: F401
 from app.models.domain import (
     Absence,
     AbsenceType,

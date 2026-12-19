@@ -16,96 +16,146 @@
         </select>
       </label>
 
-      <label class="field">
-        <span>Start</span>
-        <input type="date" [ngModel]="startDate()" (ngModelChange)="startDate.set($event)" />
-      </label>
-
-      <label class="field">
-        <span>End</span>
-        <input type="date" [ngModel]="endDate()" (ngModelChange)="endDate.set($event)" />
-      </label>
-
-      <button class="btn btn-primary" [disabled]="isBusy()" (click)="onGenerateDraft()">
-        {{ isBusy() ? 'Solving...' : 'Generate Draft' }}
-      </button>
-    </div>
-
-    <div class="toolbar-group">
-      <button
-        type="button"
-        class="btn btn-secondary"
-        [class.btn-active]="activePanel() === 'STAFF'"
-        (click)="openPanel('STAFF')"
-      >
-        Personnel ({{ staff().length }})
-      </button>
-
-      <button
-        type="button"
-        class="btn btn-secondary"
-        [class.btn-active]="activePanel() === 'VACATION'"
-        (click)="openPanel('VACATION')"
-      >
-        Vacations ({{ activeRunAbsencesCount() }})
-      </button>
-
-      <button
-        type="button"
-        class="btn btn-secondary"
-        [class.btn-active]="activePanel() === 'COMPENSATION'"
-        (click)="openPanel('COMPENSATION')"
-      >
-        RH &amp; Pay ({{ formatUnits(totalOpenRhBalance()) }} RH)
-      </button>
-
-      <button
-        type="button"
-        class="btn btn-secondary"
-        [class.btn-active]="activePanel() === 'CALENDAR'"
-        (click)="openPanel('CALENDAR')"
-      >
-        Holidays ({{ activeRunHolidayCount() }})
-      </button>
-
-      @if (activeRun(); as run) {
+      @if (isAdminUi()) {
         <label class="field">
-          <span>Repair From</span>
-          <input
-            type="date"
-            [ngModel]="resolveFromDate()"
-            (ngModelChange)="resolveFromDate.set($event)"
-          />
+          <span>Start</span>
+          <input type="date" [ngModel]="startDate()" (ngModelChange)="startDate.set($event)" />
         </label>
 
-        <button class="btn btn-secondary" [disabled]="isBusy()" (click)="onResolveRun()">
-          Mid-Month Re-Solve
+        <label class="field">
+          <span>End</span>
+          <input type="date" [ngModel]="endDate()" (ngModelChange)="endDate.set($event)" />
+        </label>
+
+        <button class="btn btn-primary" [disabled]="isBusy()" (click)="onGenerateDraft()">
+          {{ isBusy() ? 'Solving...' : 'Generate Draft' }}
+        </button>
+      }
+    </div>
+
+    @if (isAdminUi()) {
+      <div class="toolbar-group">
+        <button
+          type="button"
+          class="btn btn-secondary"
+          [class.btn-active]="activePanel() === 'STAFF'"
+          (click)="openPanel('STAFF')"
+        >
+          Personnel ({{ staff().length }})
         </button>
 
         <button
-          class="btn btn-publish"
-          [disabled]="isBusy() || run.status !== 'DRAFT'"
-          (click)="onPublishRun()"
+          type="button"
+          class="btn btn-secondary"
+          [class.btn-active]="activePanel() === 'VACATION'"
+          (click)="openPanel('VACATION')"
         >
-          Publish Run
+          Vacations ({{ activeRunAbsencesCount() }})
+        </button>
+
+        <button
+          type="button"
+          class="btn btn-secondary"
+          [class.btn-active]="activePanel() === 'COMPENSATION'"
+          (click)="openPanel('COMPENSATION')"
+        >
+          RH &amp; Pay ({{ formatUnits(totalOpenRhBalance()) }} RH)
+        </button>
+
+        <button
+          type="button"
+          class="btn btn-secondary"
+          [class.btn-active]="activePanel() === 'CALENDAR'"
+          (click)="openPanel('CALENDAR')"
+        >
+          Holidays ({{ activeRunHolidayCount() }})
+        </button>
+
+        @if (activeRun(); as run) {
+          <label class="field">
+            <span>Repair From</span>
+            <input
+              type="date"
+              [ngModel]="resolveFromDate()"
+              (ngModelChange)="resolveFromDate.set($event)"
+            />
+          </label>
+
+          <button class="btn btn-secondary" [disabled]="isBusy()" (click)="onResolveRun()">
+            Mid-Month Re-Solve
+          </button>
+
+          <button
+            class="btn btn-publish"
+            [disabled]="isBusy() || run.status !== 'DRAFT'"
+            (click)="onPublishRun()"
+          >
+            Publish Run
+          </button>
+        }
+      </div>
+    }
+
+    <!-- Auth Status, Employee View Toggle & Admin Security Controls -->
+    <div class="toolbar-auth-group">
+      @if (auth.isAuthenticated()) {
+        <button
+          type="button"
+          class="btn btn-secondary"
+          [class.btn-active]="previewEmployeeView()"
+          (click)="toggleEmployeeViewPreview()"
+          title="Switch between Admin controls and read-only Employee preview"
+        >
+          {{ previewEmployeeView() ? 'Exit Employee View' : 'Employee View' }}
+        </button>
+
+        @if (isAdminUi()) {
+          <button
+            type="button"
+            class="btn btn-secondary"
+            [class.btn-active]="activePanel() === 'SECURITY'"
+            (click)="openPanel('SECURITY')"
+          >
+            Security &amp; Logs
+          </button>
+        }
+
+        <button
+          type="button"
+          class="btn btn-danger-lite"
+          [disabled]="isBusy()"
+          (click)="onLogout()"
+        >
+          Sign Out ({{ auth.username() }})
+        </button>
+      } @else {
+        <span class="readonly-pill">Employee View · Published Only</span>
+        <button
+          type="button"
+          class="btn btn-primary"
+          (click)="openLoginModal()"
+        >
+          Admin Login
         </button>
       }
     </div>
   </header>
 
   <!-- Pending Repair Banner -->
-  @if (pendingRepairDate(); as repairDate) {
-    <div class="banner banner-repair">
-      <span>
-        <strong>Update needed:</strong> {{ pendingRepairReason() }}
-      </span>
-      <div class="repair-actions">
-        <button class="btn btn-primary btn-sm" [disabled]="isBusy()" (click)="onApplyPendingRepair()">
-          Update Table from {{ repairDate }}
-        </button>
-        <button class="btn btn-secondary btn-sm" (click)="clearPendingRepair()">Dismiss</button>
+  @if (isAdminUi()) {
+    @if (pendingRepairDate(); as repairDate) {
+      <div class="banner banner-repair">
+        <span>
+          <strong>Update needed:</strong> {{ pendingRepairReason() }}
+        </span>
+        <div class="repair-actions">
+          <button class="btn btn-primary btn-sm" [disabled]="isBusy()" (click)="onApplyPendingRepair()">
+            Update Table from {{ repairDate }}
+          </button>
+          <button class="btn btn-secondary btn-sm" (click)="clearPendingRepair()">Dismiss</button>
+        </div>
       </div>
-    </div>
+    }
   }
 
   <!-- Feedback Banners -->
@@ -144,7 +194,7 @@
     </div>
 
     <!-- Tier 0-4 Relaxed Rules Inspector -->
-    @if (run.relaxed_rules_json.length > 0) {
+    @if (isAdminUi() && run.relaxed_rules_json.length > 0) {
       <div class="violations-panel">
         <h3>Solver Rule Alerts</h3>
         <div class="violations-list">
@@ -215,6 +265,8 @@
                         [class.chip-dimmed]="
                           highlightedStaffId() !== null && highlightedStaffId() !== a.staff_id
                         "
+                        [class.chip-readonly]="!isAdminUi()"
+                        [disabled]="!isAdminUi()"
                         (click)="onSelectAssignment(a)"
                       >
                         <span class="chip-name">{{ staffName(a.staff_id) }}</span>
@@ -380,12 +432,12 @@
       }
     </section>
   } @else if (!isLoading()) {
-    <div class="empty-state">
-      <h2>No Schedule Runs Yet</h2>
-      <p>
-        Ensure staff and Noon couples are seeded in PostgreSQL, pick a date range above, and click
-        <strong>Generate Draft</strong> to run the CP-SAT solver.
-      </p>
+    <div class="empty-board-card">
+      @if (isAdminUi()) {
+        <p>No schedule selected yet. Choose a date range above and click <strong>Generate Draft</strong>.</p>
+      } @else {
+        <p>No published schedule is available yet. Check back once the lab secretary publishes the current month.</p>
+      }
     </div>
   }
 
@@ -1152,8 +1204,172 @@
     </aside>
   }
 
+  <!-- Security & Login Audit Log Slide-Over Panel -->
+  @if (isAdminUi() && activePanel() === 'SECURITY') {
+    <aside class="side-panel side-panel-wide">
+      <div class="drawer-header">
+        <div>
+          <h3>Security &amp; Login Audit Log</h3>
+          <p>
+            Signed in as <strong>{{ auth.username() }}</strong> · Append-only authentication log
+          </p>
+        </div>
+        <button type="button" class="btn-close" (click)="closePanel()">Close</button>
+      </div>
+
+      <div class="panel-body">
+        <!-- Session Controls -->
+        <div class="panel-section">
+          <h4>Active Session</h4>
+          <div class="comp-toolbar">
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm"
+              [disabled]="isBusy()"
+              (click)="refreshAuthLogs()"
+            >
+              Refresh Logs
+            </button>
+            <button
+              type="button"
+              class="btn btn-danger-lite btn-sm"
+              [disabled]="isBusy()"
+              (click)="onLogoutAllDevices()"
+            >
+              Sign Out All Devices
+            </button>
+          </div>
+        </div>
+
+        <!-- Change Password -->
+        <div class="panel-section">
+          <h4>Change Password</h4>
+          @if (passwordChangeError(); as pwErr) {
+            <div class="banner-error">{{ pwErr }}</div>
+          }
+          @if (passwordChangeSuccess(); as pwOk) {
+            <div class="banner-success">{{ pwOk }}</div>
+          }
+
+          <div class="panel-grid">
+            <label class="field span-2">
+              <span>Current Password</span>
+              <input
+                type="password"
+                autocomplete="current-password"
+                [ngModel]="currentPassword()"
+                (ngModelChange)="currentPassword.set($event)"
+              />
+            </label>
+
+            <label class="field">
+              <span>New Password (min 12 chars)</span>
+              <input
+                type="password"
+                autocomplete="new-password"
+                [ngModel]="newPassword()"
+                (ngModelChange)="newPassword.set($event)"
+              />
+            </label>
+
+            <label class="field">
+              <span>Confirm New Password</span>
+              <input
+                type="password"
+                autocomplete="new-password"
+                [ngModel]="confirmNewPassword()"
+                (ngModelChange)="confirmNewPassword.set($event)"
+              />
+            </label>
+          </div>
+
+          <div class="panel-actions">
+            <button
+              type="button"
+              class="btn btn-primary btn-sm"
+              [disabled]="isBusy()"
+              (click)="onChangePassword()"
+            >
+              Update Password
+            </button>
+          </div>
+        </div>
+
+        <!-- Append-Only Login Audit Log -->
+        <div class="panel-section">
+          <div class="audit-header">
+            <h4>
+              Login Audit Log ({{ filteredAuthLogs().length }})
+              @if (recentFailedLoginCount() > 0) {
+                <span class="audit-alert-pill">
+                  {{ recentFailedLoginCount() }} failed/locked
+                </span>
+              }
+            </h4>
+
+            <select
+              class="audit-filter-select"
+              [ngModel]="authLogFilter()"
+              (ngModelChange)="authLogFilter.set($event)"
+            >
+              <option value="ALL">All Events</option>
+              <option value="ALERTS">Failed &amp; Locked Only</option>
+              <option value="LOGIN_SUCCESS">Login OK</option>
+              <option value="LOGIN_FAILED">Failed Login</option>
+              <option value="LOGIN_LOCKED">Locked Out</option>
+              <option value="LOGOUT">Sign Out</option>
+              <option value="SESSION_REVOKED">Sessions Revoked</option>
+              <option value="PASSWORD_CHANGED">Password Changed</option>
+            </select>
+          </div>
+
+          <div class="panel-list">
+            @for (log of filteredAuthLogs(); track log.id) {
+              <div
+                class="panel-item audit-entry"
+                [class.audit-entry-danger]="
+                  log.event_type === 'LOGIN_FAILED' || log.event_type === 'LOGIN_LOCKED'
+                "
+              >
+                <div class="audit-entry-main">
+                  <div class="audit-entry-top">
+                    <span
+                      class="rel-tag"
+                      [class.audit-tag-ok]="log.event_type === 'LOGIN_SUCCESS'"
+                      [class.audit-tag-fail]="log.event_type === 'LOGIN_FAILED'"
+                      [class.audit-tag-locked]="log.event_type === 'LOGIN_LOCKED'"
+                      [class.audit-tag-info]="
+                        log.event_type === 'LOGOUT' ||
+                        log.event_type === 'SESSION_REVOKED' ||
+                        log.event_type === 'PASSWORD_CHANGED'
+                      "
+                    >
+                      {{ formatAuthEvent(log.event_type) }}
+                    </span>
+                    <strong>{{ log.username_attempted }}</strong>
+                    <span class="meta-chip">{{ log.ip_address }}</span>
+                  </div>
+
+                  <small class="audit-meta">
+                    {{ formatTimestamp(log.created_at) }}
+                    @if (log.failure_reason) {
+                      · Reason: <strong>{{ log.failure_reason }}</strong>
+                    }
+                  </small>
+                  <small class="audit-ua">{{ log.user_agent }}</small>
+                </div>
+              </div>
+            } @empty {
+              <p class="panel-muted">No authentication events match the current filter.</p>
+            }
+          </div>
+        </div>
+      </div>
+    </aside>
+  }
+
   <!-- Interactive Swap Drawer -->
-  @if (selectedAssignment(); as selected) {
+  @if (isAdminUi() && selectedAssignment(); as selected) {
     <aside class="swap-drawer">
       <div class="drawer-header">
         <div>
@@ -1224,5 +1440,74 @@
         </button>
       </div>
     </aside>
+  }
+
+  <!-- Admin Login Modal -->
+  @if (showLoginModal()) {
+    <div class="modal-backdrop" (click)="closeLoginModal()">
+      <div
+        class="login-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="admin-login-title"
+        (click)="$event.stopPropagation()"
+      >
+        <div class="drawer-header">
+          <div>
+            <h3 id="admin-login-title">Admin Sign In</h3>
+            <p>Secretary credentials required to edit schedules, absences, and payroll.</p>
+          </div>
+          <button type="button" class="btn-close" (click)="closeLoginModal()">Close</button>
+        </div>
+
+        <form class="login-form" (ngSubmit)="onSubmitLogin()">
+          @if (loginError(); as err) {
+            <div class="banner-error">{{ err }}</div>
+          }
+
+          <label class="field">
+            <span>Username</span>
+            <input
+              type="text"
+              name="username"
+              autocomplete="username"
+              required
+              [ngModel]="loginUsername()"
+              (ngModelChange)="loginUsername.set($event)"
+            />
+          </label>
+
+          <label class="field">
+            <span>Password</span>
+            <input
+              type="password"
+              name="password"
+              autocomplete="current-password"
+              required
+              [ngModel]="loginPassword()"
+              (ngModelChange)="loginPassword.set($event)"
+            />
+          </label>
+
+          <div class="panel-actions">
+            <button
+              type="submit"
+              class="btn btn-primary"
+              [disabled]="loginBusy()"
+            >
+              {{ loginBusy() ? 'Verifying...' : 'Sign In' }}
+            </button>
+            <button
+              type="button"
+              class="btn btn-secondary"
+              [disabled]="loginBusy()"
+              (click)="closeLoginModal()"
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
   }
 </section>

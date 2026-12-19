@@ -4,12 +4,17 @@ from fastapi import APIRouter, Depends, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.api.deps import require_admin
 from app.db.session import get_db
 from app.models import domain as dbm
 from app.schemas import api as dto
 from app.services.swap_service import SwapService
 
-router = APIRouter(prefix="/swaps", tags=["Swaps"])
+router = APIRouter(
+    prefix="/swaps",
+    tags=["Swaps"],
+    dependencies=[Depends(require_admin)],
+)
 
 
 @router.get("", response_model=list[dto.ShiftSwapRead])

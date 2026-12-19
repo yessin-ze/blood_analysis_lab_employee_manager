@@ -233,3 +233,41 @@ export interface StaffCompensationBalance {
   holiday_pay_earned: string;
   holiday_pay_settled: string;
 }
+
+// ============================================================================
+// AUTHENTICATION & AUDIT LOGS
+// ============================================================================
+
+export type AuthEventType =
+  | 'LOGIN_SUCCESS'
+  | 'LOGIN_FAILED'
+  | 'LOGIN_LOCKED'
+  | 'LOGOUT'
+  | 'SESSION_REVOKED'
+  | 'PASSWORD_CHANGED';
+
+export interface AuthStatusResponse {
+  authenticated: boolean;
+  username: string | null;
+  csrf_token: string | null;
+}
+
+export interface LoginRequest {
+  username: string;
+  password: string;
+}
+
+export interface ChangePasswordRequest {
+  current_password: string;
+  new_password: string;
+}
+
+export interface AuthAuditLogRead {
+  id: number;
+  event_type: AuthEventType;
+  username_attempted: string;
+  ip_address: string;
+  user_agent: string;
+  failure_reason: string | null;
+  created_at: string;
+}

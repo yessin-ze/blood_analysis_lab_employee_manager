@@ -6,8 +6,10 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.api.deps import get_optional_admin_session, require_admin
 from app.db.session import get_db
 from app.models import domain as dbm
+from app.models.auth import AdminSession
 from app.schemas import api as dto
 from app.services.exceptions import ConflictError, NotFoundError
 
@@ -19,19 +21,34 @@ def list_absences(
     start_date: date | None = Query(default=None),
     end_date: date | None = Query(default=None),
     staff_id: int | None = Query(default=None),
+    admin_session: AdminSession | None = Depends(get_optional_admin_session),
     db: Session = Depends(get_db),
-) -> list[dbm.Absence]:
+) -> list[dto.AbsenceRead]:
     stmt = select(dbm.Absence).order_by(dbm.Absence.start_date, dbm.Absence.id)
-    if staff_id is not None:
-        stmt = stmt.where(dbm.Absence.staff_id == staff_id)
     if start_date is not None:
         stmt = stmt.where(dbm.Absence.end_date >= start_date)
     if end_date is not None:
         stmt = stmt.where(dbm.Absence.start_date <= end_date)
-    return list(db.scalars(stmt).all())
+    if staff_id is not None:
+        stmt = stmt.where(dbm.Absence.staff_id == staff_id)
+
+    rows = db.scalars(stmt).all()
+    if admin_session is not None:
+        return [dto.AbsenceRead.model_validate(r) for r in rows]
+
+    # Public LAN view: strip private HR/medical notes without mutating ORM objects
+    return [
+        dto.AbsenceRead.model_validate(r).model_copy(update={"notes": None})
+        for r in rows
+    ]
 
 
-@router.post("/absences", response_model=dto.AbsenceRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/absences",
+    response_model=dto.AbsenceRead,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_admin)],
+)
 def create_absence(
     payload: dto.AbsenceCreate,
     db: Session = Depends(get_db),
@@ -53,7 +70,11 @@ def create_absence(
     return absence
 
 
-@router.delete("/absences/{absence_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/absences/{absence_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_admin)],
+)
 def delete_absence(absence_id: int, db: Session = Depends(get_db)) -> None:
     absence = db.get(dbm.Absence, absence_id)
     if absence is None:
@@ -67,7 +88,11 @@ def delete_absence(absence_id: int, db: Session = Depends(get_db)) -> None:
 # -----------------------------------------------------------------------------
 
 
-@router.get("/calendar/special-holidays", response_model=list[dto.SpecialHolidayRead])
+@router.get(
+    "/calendar/special-holidays",
+    response_model=list[dto.SpecialHolidayRead],
+    dependencies=[Depends(require_admin)],
+)
 def list_special_holidays(db: Session = Depends(get_db)) -> list[dbm.SpecialHoliday]:
     return list(
         db.scalars(select(dbm.SpecialHoliday).order_by(dbm.SpecialHoliday.id)).all()
@@ -78,6 +103,7 @@ def list_special_holidays(db: Session = Depends(get_db)) -> list[dbm.SpecialHoli
     "/calendar/special-holidays",
     response_model=dto.SpecialHolidayRead,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_admin)],
 )
 def create_special_holiday(
     payload: dto.SpecialHolidayCreate,
@@ -135,7 +161,11 @@ def list_calendar_days(
     return list(db.scalars(stmt).all())
 
 
-@router.put("/calendar/days", response_model=dto.CalendarDayRead)
+@router.put(
+    "/calendar/days",
+    response_model=dto.CalendarDayRead,
+    dependencies=[Depends(require_admin)],
+)
 def upsert_calendar_day(
     payload: dto.CalendarDayUpsert,
     db: Session = Depends(get_db),

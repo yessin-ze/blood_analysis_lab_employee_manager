@@ -6,6 +6,8 @@ import { firstValueFrom } from 'rxjs';
 import {
   AbsenceRead,
   AbsenceType,
+  AuthAuditLogRead,
+  AuthEventType,
   CalendarDayRead,
   CompensationRead,
   CompensationType,
@@ -24,6 +26,7 @@ import {
   StaffRelationRead,
   StaffRole,
 } from '../../core/models/api.models';
+import { AuthService } from '../../core/services/auth.service';
 import { LabApiService } from '../../core/services/lab-api.service';
 
 interface CalendarColumn {
@@ -51,7 +54,13 @@ interface StaffFairnessRow {
   totalShifts: number;
 }
 
-type SidePanel = 'NONE' | 'STAFF' | 'VACATION' | 'COMPENSATION' | 'CALENDAR';
+type SidePanel =
+  | 'NONE'
+  | 'STAFF'
+  | 'VACATION'
+  | 'COMPENSATION'
+  | 'CALENDAR'
+  | 'SECURITY';
 
 @Component({
   selector: 'app-schedule-board',
@@ -62,6 +71,48 @@ type SidePanel = 'NONE' | 'STAFF' | 'VACATION' | 'COMPENSATION' | 'CALENDAR';
 })
 export class ScheduleBoardComponent implements OnInit {
   private readonly api = inject(LabApiService);
+  readonly auth = inject(AuthService);
+
+  // Read-only employee view preview toggle (admins can preview employee view without logging out)
+  readonly previewEmployeeView = signal<boolean>(false);
+  readonly isAdminUi = computed(
+    () => this.auth.isAuthenticated() && !this.previewEmployeeView(),
+  );
+
+  // Login modal state
+  readonly showLoginModal = signal<boolean>(false);
+  readonly loginUsername = signal<string>('');
+  readonly loginPassword = signal<string>('');
+  readonly loginError = signal<string | null>(null);
+  readonly loginBusy = signal<boolean>(false);
+
+  // Security & Login Audit Log drawer state
+  readonly authLogs = signal<AuthAuditLogRead[]>([]);
+  readonly authLogFilter = signal<'ALL' | 'ALERTS' | AuthEventType>('ALL');
+  readonly currentPassword = signal<string>('');
+  readonly newPassword = signal<string>('');
+  readonly confirmNewPassword = signal<string>('');
+  readonly passwordChangeSuccess = signal<string | null>(null);
+  readonly passwordChangeError = signal<string | null>(null);
+
+  readonly filteredAuthLogs = computed(() => {
+    const filter = this.authLogFilter();
+    const logs = this.authLogs();
+    if (filter === 'ALL') return logs;
+    if (filter === 'ALERTS') {
+      return logs.filter(
+        (l) => l.event_type === 'LOGIN_FAILED' || l.event_type === 'LOGIN_LOCKED',
+      );
+    }
+    return logs.filter((l) => l.event_type === filter);
+  });
+
+  readonly recentFailedLoginCount = computed(
+    () =>
+      this.authLogs().filter(
+        (l) => l.event_type === 'LOGIN_FAILED' || l.event_type === 'LOGIN_LOCKED',
+      ).length,
+  );
 
   readonly shiftRows: readonly ShiftType[] = ['MORNING', 'NOON', 'NIGHT'];
   readonly absenceTypes: readonly AbsenceType[] = ['VACATION', 'SICK', 'RH_TAKEN', 'OTHER'];
@@ -490,45 +541,75 @@ export class ScheduleBoardComponent implements OnInit {
     this.isLoading.set(true);
     this.clearMessages();
     try {
-      const [
-        staffList,
-        coupleList,
-        relationList,
-        runList,
-        absenceList,
-        balances,
-        compEntries,
-        specialList,
-        allCalDays,
-      ] = await Promise.all([
-        firstValueFrom(this.api.listStaff(false)),
-        firstValueFrom(this.api.listNoonCouples(true)),
-        firstValueFrom(this.api.listRelations(true)),
-        firstValueFrom(this.api.listScheduleRuns()),
-        firstValueFrom(this.api.listAbsences()),
-        firstValueFrom(this.api.getCompensationBalances()),
-        firstValueFrom(this.api.listCompensation()),
-        firstValueFrom(this.api.listSpecialHolidays()),
-        firstValueFrom(this.api.listCalendarDays()),
-      ]);
-      this.allStaff.set(staffList);
-      this.noonCouples.set(coupleList);
-      this.relations.set(relationList);
-      this.runs.set(runList);
-      this.absences.set(absenceList);
-      this.compensationBalances.set(balances);
-      this.compensationEntries.set(compEntries);
-      this.specialHolidays.set(specialList);
-      this.allCalendarOverrides.set(allCalDays);
-
-      if (runList.length > 0) {
-        await this.selectRun(runList[0].id);
+      const authenticated = await this.auth.checkSession();
+      await this.loadPublicData();
+      if (authenticated) {
+        await this.loadAdminData();
+      } else {
+        this.clearAdminDataLocally();
       }
     } catch (err) {
       this.errorMessage.set(this.extractError(err));
     } finally {
       this.isLoading.set(false);
     }
+  }
+
+  private async loadPublicData(preferredRunId?: number): Promise<void> {
+    const [staffList, runList, absenceList, allCalDays] = await Promise.all([
+      firstValueFrom(this.api.listStaff(false)),
+      firstValueFrom(this.api.listScheduleRuns()),
+      firstValueFrom(this.api.listAbsences()),
+      firstValueFrom(this.api.listCalendarDays()),
+    ]);
+
+    this.allStaff.set(staffList);
+    this.runs.set(runList);
+    this.absences.set(absenceList);
+    this.allCalendarOverrides.set(allCalDays);
+
+    const targetId =
+      preferredRunId && runList.some((r) => r.id === preferredRunId)
+        ? preferredRunId
+        : (runList[0]?.id ?? null);
+
+    if (targetId !== null) {
+      await this.selectRun(targetId);
+    } else {
+      this.activeRun.set(null);
+      this.calendarDays.set([]);
+    }
+  }
+
+  private async loadAdminData(): Promise<void> {
+    const [coupleList, relationList, balances, compEntries, specialList] =
+      await Promise.all([
+        firstValueFrom(this.api.listNoonCouples(true)),
+        firstValueFrom(this.api.listRelations(true)),
+        firstValueFrom(this.api.getCompensationBalances()),
+        firstValueFrom(this.api.listCompensation()),
+        firstValueFrom(this.api.listSpecialHolidays()),
+      ]);
+
+    this.noonCouples.set(coupleList);
+    this.relations.set(relationList);
+    this.compensationBalances.set(balances);
+    this.compensationEntries.set(compEntries);
+    this.specialHolidays.set(specialList);
+  }
+
+  private clearAdminDataLocally(): void {
+    this.noonCouples.set([]);
+    this.relations.set([]);
+    this.compensationBalances.set([]);
+    this.compensationEntries.set([]);
+    this.specialHolidays.set([]);
+    this.authLogs.set([]);
+    this.pendingRepairDate.set(null);
+    this.pendingRepairReason.set(null);
+    this.previewEmployeeView.set(false);
+    this.closePanel();
+    this.closeSwapDrawer();
   }
 
   async selectRun(runId: number): Promise<void> {
@@ -562,6 +643,7 @@ export class ScheduleBoardComponent implements OnInit {
   // =========================================================================
 
   openPanel(panel: SidePanel): void {
+    if (!this.isAdminUi()) return;
     if (this.activePanel() === panel) {
       this.closePanel();
       return;
@@ -585,6 +667,10 @@ export class ScheduleBoardComponent implements OnInit {
         this.calDate.set(run?.start_date ?? this.startDate());
       }
       void this.loadCalendarPanel();
+    } else if (panel === 'SECURITY') {
+      this.passwordChangeError.set(null);
+      this.passwordChangeSuccess.set(null);
+      void this.refreshAuthLogs();
     }
   }
 
@@ -1006,6 +1092,7 @@ export class ScheduleBoardComponent implements OnInit {
   // =========================================================================
 
   onSelectAssignment(assignment: ShiftAssignmentRead): void {
+    if (!this.isAdminUi()) return;
     this.closePanel();
     const current = this.selectedAssignment();
     if (
@@ -1523,5 +1610,173 @@ export class ScheduleBoardComponent implements OnInit {
     if (run) {
       this.calendarDays.set(runDays);
     }
+  }
+
+  // =========================================================================
+  // AUTHENTICATION, READ-ONLY TOGGLE & LOGIN AUDIT LOGS
+  // =========================================================================
+
+  toggleEmployeeViewPreview(): void {
+    if (!this.auth.isAuthenticated()) return;
+    const next = !this.previewEmployeeView();
+    this.previewEmployeeView.set(next);
+    if (next) {
+      this.closePanel();
+      this.closeSwapDrawer();
+    }
+  }
+
+  openLoginModal(): void {
+    this.closePanel();
+    this.closeSwapDrawer();
+    this.loginError.set(null);
+    this.loginPassword.set('');
+    this.showLoginModal.set(true);
+  }
+
+  closeLoginModal(): void {
+    this.showLoginModal.set(false);
+    this.loginPassword.set('');
+    this.loginError.set(null);
+  }
+
+  async onSubmitLogin(): Promise<void> {
+    const username = this.loginUsername().trim();
+    const password = this.loginPassword();
+    if (!username || !password) {
+      this.loginError.set('Enter both username and password.');
+      return;
+    }
+
+    this.loginBusy.set(true);
+    this.loginError.set(null);
+    this.clearMessages();
+    try {
+      await this.auth.login(username, password);
+      this.loginPassword.set(''); // wipe secret from memory immediately
+      this.showLoginModal.set(false);
+      this.previewEmployeeView.set(false);
+
+      const currentRunId = this.activeRun()?.id;
+      await Promise.all([
+        this.loadPublicData(currentRunId),
+        this.loadAdminData(),
+      ]);
+      this.successMessage.set(`Signed in as ${this.auth.username()}.`);
+    } catch (err) {
+      this.loginPassword.set('');
+      this.loginError.set(this.extractError(err));
+    } finally {
+      this.loginBusy.set(false);
+    }
+  }
+
+  async onLogout(): Promise<void> {
+    this.isBusy.set(true);
+    this.clearMessages();
+    try {
+      await this.auth.logout();
+      this.clearAdminDataLocally();
+      await this.loadPublicData();
+      this.successMessage.set('Signed out. Board switched to Employee Read-Only view.');
+    } catch (err) {
+      this.errorMessage.set(this.extractError(err));
+    } finally {
+      this.isBusy.set(false);
+    }
+  }
+
+  async onLogoutAllDevices(): Promise<void> {
+    this.isBusy.set(true);
+    this.clearMessages();
+    try {
+      await this.auth.logoutAllDevices();
+      this.clearAdminDataLocally();
+      await this.loadPublicData();
+      this.successMessage.set('Revoked all active admin sessions.');
+    } catch (err) {
+      this.errorMessage.set(this.extractError(err));
+    } finally {
+      this.isBusy.set(false);
+    }
+  }
+
+  async onChangePassword(): Promise<void> {
+    this.passwordChangeError.set(null);
+    this.passwordChangeSuccess.set(null);
+
+    const cur = this.currentPassword();
+    const next = this.newPassword();
+    const confirm = this.confirmNewPassword();
+
+    if (!cur || !next) {
+      this.passwordChangeError.set('Enter your current and new password.');
+      return;
+    }
+    if (next.length < 12) {
+      this.passwordChangeError.set('New password must be at least 12 characters.');
+      return;
+    }
+    if (next !== confirm) {
+      this.passwordChangeError.set('New passwords do not match.');
+      return;
+    }
+
+    this.isBusy.set(true);
+    try {
+      await this.auth.changePassword(cur, next);
+      this.currentPassword.set('');
+      this.newPassword.set('');
+      this.confirmNewPassword.set('');
+      this.passwordChangeSuccess.set(
+        'Password updated. All other active sessions have been signed out.',
+      );
+      await this.refreshAuthLogs();
+    } catch (err) {
+      this.currentPassword.set('');
+      this.passwordChangeError.set(this.extractError(err));
+    } finally {
+      this.isBusy.set(false);
+    }
+  }
+
+  async refreshAuthLogs(): Promise<void> {
+    if (!this.auth.isAuthenticated()) return;
+    try {
+      const logs = await firstValueFrom(this.auth.listAuditLogs(150, 0));
+      this.authLogs.set(logs);
+    } catch (err) {
+      this.errorMessage.set(this.extractError(err));
+    }
+  }
+
+  formatAuthEvent(event: AuthEventType): string {
+    switch (event) {
+      case 'LOGIN_SUCCESS':
+        return 'Login OK';
+      case 'LOGIN_FAILED':
+        return 'Failed Login';
+      case 'LOGIN_LOCKED':
+        return 'Locked Out';
+      case 'LOGOUT':
+        return 'Sign Out';
+      case 'SESSION_REVOKED':
+        return 'Sessions Revoked';
+      case 'PASSWORD_CHANGED':
+        return 'Password Changed';
+    }
+  }
+
+  formatTimestamp(iso: string): string {
+    const dt = new Date(iso);
+    if (Number.isNaN(dt.getTime())) return iso;
+    return dt.toLocaleString(undefined, {
+      year: 'numeric',
+      month: 'short',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    });
   }
 }

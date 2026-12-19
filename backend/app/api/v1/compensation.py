@@ -11,12 +11,25 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
+from app.api.deps import require_admin
 from app.db.session import get_db
 from app.models import domain as dbm
 from app.schemas import api as dto
 from app.services.exceptions import ConflictError, NotFoundError
 
-router = APIRouter(prefix="/compensation", tags=["Compensation & RH Ledger"])
+router = APIRouter(
+    prefix="/compensation",
+    tags=["Compensation & RH Ledger"],
+    dependencies=[Depends(require_admin)],
+)
+
+
+def _csv_safe(value: object) -> str:
+    """Prefix spreadsheet formula characters to prevent Excel CSV injection."""
+    text = "" if value is None else str(value)
+    if text.startswith(("=", "+", "-", "@", "\t", "\r")):
+        return f"'{text}"
+    return text
 
 
 @router.get("", response_model=list[dto.CompensationRead])
@@ -142,13 +155,13 @@ def export_compensation_csv(
             [
                 r.id,
                 r.staff_id,
-                r.staff.full_name if r.staff else "",
+                _csv_safe(r.staff.full_name if r.staff else ""),
                 r.shift_date.isoformat(),
                 r.compensation_type.value,
                 f"{r.units:.2f}",
                 r.status.value,
                 r.settled_at.isoformat() if r.settled_at else "",
-                r.notes or "",
+                _csv_safe(r.notes or ""),
             ]
         )
 

@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.api.deps import require_admin
 from app.db.session import get_db
 from app.models import domain as dbm
 from app.schemas import api as dto
@@ -81,7 +82,12 @@ def list_staff(
     return list(db.scalars(stmt).all())
 
 
-@router.post("", response_model=dto.StaffRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=dto.StaffRead,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_admin)],
+)
 def create_staff(payload: dto.StaffCreate, db: Session = Depends(get_db)) -> dbm.Staff:
     member = dbm.Staff(
         full_name=payload.full_name.strip(),
@@ -100,7 +106,11 @@ def create_staff(payload: dto.StaffCreate, db: Session = Depends(get_db)) -> dbm
     return member
 
 
-@router.patch("/{staff_id}", response_model=dto.StaffRead)
+@router.patch(
+    "/{staff_id}",
+    response_model=dto.StaffRead,
+    dependencies=[Depends(require_admin)],
+)
 def update_staff(
     staff_id: int,
     payload: dto.StaffUpdate,
@@ -151,7 +161,11 @@ def update_staff(
 # -----------------------------------------------------------------------------
 
 
-@router.get("/couples", response_model=list[dto.NoonCoupleRead])
+@router.get(
+    "/couples",
+    response_model=list[dto.NoonCoupleRead],
+    dependencies=[Depends(require_admin)],
+)
 def list_noon_couples(
     active_only: bool = Query(default=True),
     db: Session = Depends(get_db),
@@ -162,7 +176,12 @@ def list_noon_couples(
     return list(db.scalars(stmt).all())
 
 
-@router.post("/couples", response_model=dto.NoonCoupleRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/couples",
+    response_model=dto.NoonCoupleRead,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_admin)],
+)
 def create_noon_couple(
     payload: dto.NoonCoupleCreate,
     db: Session = Depends(get_db),
@@ -206,7 +225,11 @@ def create_noon_couple(
     return couple
 
 
-@router.delete("/couples/{couple_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/couples/{couple_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_admin)],
+)
 def deactivate_noon_couple(couple_id: int, db: Session = Depends(get_db)) -> None:
     couple = db.get(dbm.NoonCouple, couple_id)
     if couple is None:
@@ -225,7 +248,11 @@ def deactivate_noon_couple(couple_id: int, db: Session = Depends(get_db)) -> Non
 # -----------------------------------------------------------------------------
 
 
-@router.get("/relations", response_model=list[dto.StaffRelationRead])
+@router.get(
+    "/relations",
+    response_model=list[dto.StaffRelationRead],
+    dependencies=[Depends(require_admin)],
+)
 def list_relations(
     active_only: bool = Query(default=True),
     db: Session = Depends(get_db),
@@ -240,6 +267,7 @@ def list_relations(
     "/relations",
     response_model=dto.StaffRelationRead,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_admin)],
 )
 def create_relation(
     payload: dto.StaffRelationCreate,
@@ -277,7 +305,11 @@ def create_relation(
     return rel
 
 
-@router.delete("/relations/{relation_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/relations/{relation_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_admin)],
+)
 def deactivate_relation(relation_id: int, db: Session = Depends(get_db)) -> None:
     rel = db.get(dbm.StaffRelation, relation_id)
     if rel is None:
